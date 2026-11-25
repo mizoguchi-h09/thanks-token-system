@@ -8,7 +8,7 @@ const commands = [
     .setDescription('あなたの保有トークン（Give / Point）の残高を確認します'),
   
   new SlashCommandBuilder()
-    .setName('register')
+    .setName('token_register')
     .setDescription('感謝トークンシステムにアカウントを新規登録します'),
 
   new SlashCommandBuilder()
