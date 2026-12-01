@@ -12,7 +12,7 @@ const POCKETBASE_URL = process.env.POCKETBASE_URL;
 const NODE_URL = process.env.SYMBOL_NODE;
 
 // 配布量（数値）
-const DISTRIBUTE_AMOUNT = 300;
+const DISTRIBUTE_AMOUNT = 500;
 
 // .env からモザイクID（文字列）を取得し、16進数 BigInt に変換
 const mosaicIdHex = process.env.MOSAIC_ID_GIVE;

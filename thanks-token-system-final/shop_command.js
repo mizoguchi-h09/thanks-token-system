@@ -6,8 +6,10 @@ import {
   ActionRowBuilder,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
-  MessageFlags
+  MessageFlags,
+  AttachmentBuilder
 } from 'discord.js';
+import path from 'node:path';
 import PocketBase from 'pocketbase';
 import { PrivateKey } from 'symbol-sdk';
 import { SymbolFacade, KeyPair, Address } from 'symbol-sdk/symbol';
@@ -20,6 +22,9 @@ const MOSAIC_ID_TICKET_DRINK = process.env.MOSAIC_ID_TICKET_DRINK;
 const ADMIN_CHANNEL_ID = process.env.ADMIN_CHANNEL_ID;
 
 const pb = new PocketBase(POCKETBASE_URL);
+
+// ローカル画像を保存するフォルダ（プロジェクト直下の images フォルダ）
+const IMAGES_DIR = path.resolve('./images');
 
 async function ensureAdminAuth() {
   if (process.env.PB_ADMIN_EMAIL && process.env.PB_ADMIN_PASSWORD) {
@@ -37,33 +42,65 @@ async function ensureAdminAuth() {
 
 const ITEMS = [
   {
-    id: 'item_wallpaper_01',
-    name: 'デジタル壁紙',
-    price: 100,
-    code: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&auto=format&fit=crop',
-    image: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600&auto=format&fit=crop',
-    description: 'スマートフォン用の壁紙データです。',
-    type: 'url'
-  },
-  {
-    id: 'item_drink_160',
-    name: 'ドリンク引き換えチケット',
-    price: 10,
+    id: 'item_cola_150',
+    name: 'コカコーラ',
+    price: 150,
     code: 'TICKET_DRINK_REAL',
-    image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=600&auto=format&fit=crop',
-    description: 'ドリンク1本と引き換えできる対面用デジタルチケットです。',
+    image: 'cola.png',
+    description: 'ドリンク1本と引き換えできるデジタルチケットです。',
     type: 'ticket'
   },
   {
-    id: 'item_coupon_500',
-    name: 'デジタルギフト券 500円分',
+    id: 'item_water_100',
+    name: '水',
     price: 100,
-    code: 'GIFT-TEST-5678',
-    image: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?w=600&auto=format&fit=crop',
-    description: 'オンラインで利用可能なギフトコードです。',
-    type: 'code'
+    code: 'TICKET_DRINK_REAL',
+    image: 'water.jpg',
+    description: 'ドリンク1本と引き換えできるデジタルチケットです。',
+    type: 'ticket'
+  },
+  {
+    id: 'item_tea_130',
+    name: 'お茶(緑茶)',
+    price: 130,
+    code: 'TICKET_DRINK_REAL',
+    image: 'tea.jpg',
+    description: 'ドリンク1本と引き換えできるデジタルチケットです。',
+    type: 'ticket'
+  },
+  {
+    id: 'item_jagariko_200',
+    name: 'じゃがりこ(サラダ)',
+    price: 200,
+    code: 'TICKET_DRINK_REAL',
+    image: 'jagariko.png',
+    description: 'じゃがりこ(サラダ)と引き換えできるデジタルチケットです。',
+    type: 'ticket'
+  },
+  {
+    id: 'item_picola_200',
+    name: 'ピコラ(チョコ菓子)',
+    price: 180,
+    code: 'TICKET_DRINK_REAL',
+    image: 'picola.png',
+    description: 'ピコラ(チョコ菓子)と引き換えできるデジタルチケットです。',
+    type: 'ticket'
+  },
+  {
+    id: 'item_fettuccine_200',
+    name: 'フェットチーネグミ(グレープ)',
+    price: 180,
+    code: 'TICKET_DRINK_REAL',
+    image: 'fettuccine.png',
+    description: 'フェットチーネグミ(グレープ)と引き換えできるデジタルチケットです。',
+    type: 'ticket'
   }
 ];
+
+function createImageAttachment(fileName) {
+  const filePath = path.join(IMAGES_DIR, fileName);
+  return new AttachmentBuilder(filePath, { name: fileName });
+}
 
 async function getUserPointBalance(discordId) {
   try {
@@ -81,6 +118,7 @@ async function getUserPointBalance(discordId) {
 function renderItemCard(index, pointBalance = 0) {
   const item = ITEMS[index];
   const total = ITEMS.length;
+  const attachment = createImageAttachment(item.image);
 
   const embed = new EmbedBuilder()
     .setTitle(`ポイントショップ (${index + 1}/${total})`)
@@ -90,7 +128,7 @@ function renderItemCard(index, pointBalance = 0) {
       `必要ポイント: \`${item.price} pt\`\n\n` +
       `${item.description}`
     )
-    .setImage(item.image)
+    .setImage(`attachment://${item.image}`)
     .setColor(pointBalance >= item.price ? 0x5865F2 : 0x94A3B8)
     .setFooter({ text: 'ドロップダウンまたは 前へ / 次へ ボタンで商品を選択できます' });
 
@@ -131,7 +169,7 @@ function renderItemCard(index, pointBalance = 0) {
 
   const buttonRow = new ActionRowBuilder().addComponents(prevBtn, buyBtn, nextBtn);
 
-  return { embeds: [embed], components: [selectRow, buttonRow] };
+  return { embeds: [embed], components: [selectRow, buttonRow], files: [attachment] };
 }
 
 export default {
@@ -173,6 +211,7 @@ export default {
       const index = parseInt(customId.replace('shop_prompt_', ''), 10);
       const item = ITEMS[index];
       const balance = await getUserPointBalance(interaction.user.id);
+      const attachment = createImageAttachment(item.image);
 
       const confirmEmbed = new EmbedBuilder()
         .setTitle('購入内容の確認')
@@ -182,7 +221,7 @@ export default {
           `必要ポイント: **${item.price} pt**\n` +
           `現在の所持ポイント: **${balance} pt** ➔ 交換後: **${balance - item.price} pt**`
         )
-        .setImage(item.image)
+        .setImage(`attachment://${item.image}`)
         .setColor(0xFFCC00);
 
       const confirmBtn = new ButtonBuilder()
@@ -196,14 +235,15 @@ export default {
         .setStyle(ButtonStyle.Secondary);
 
       const row = new ActionRowBuilder().addComponents(confirmBtn, backBtn);
-      return await interaction.update({ embeds: [confirmEmbed], components: [row] });
+      return await interaction.update({ embeds: [confirmEmbed], components: [row], files: [attachment] });
     }
 
     if (customId.startsWith('shop_exec_')) {
       await interaction.update({ 
         content: '⏳ 決済およびブロックチェーン処理を行っています...しばらくお待ちください。', 
         embeds: [], 
-        components: [] 
+        components: [],
+        files: []
       });
 
       const index = parseInt(customId.replace('shop_exec_', ''), 10);
@@ -241,11 +281,13 @@ export default {
         }
       }
 
+      const attachment = createImageAttachment(item.image);
+
       if (item.type === 'ticket' && result.ticketId) {
         const ticketEmbed = new EmbedBuilder()
           .setTitle('🎫 デジタル引換チケット')
           .setDescription(`**【 ${item.name} 】**\n\nスタッフに見せて、下の「使用する」ボタンを押してください。`)
-          .setImage(item.image)
+          .setImage(`attachment://${item.image}`)
           .addFields(
             { name: '所有者', value: `\`${userName}\``, inline: true },
             { name: 'ステータス', value: '🟢 **未使用 (有効)**', inline: true },
@@ -266,7 +308,8 @@ export default {
         return await interaction.editReply({
           content: '🎉 **交換が完了しました！**',
           embeds: [ticketEmbed],
-          components: [row]
+          components: [row],
+          files: [attachment]
         });
       }
 
@@ -276,7 +319,7 @@ export default {
       const successEmbed = new EmbedBuilder()
         .setTitle('🎉 交換が完了しました')
         .setDescription(`**${item.name}** の受け取りが完了しました。`)
-        .setImage(item.image)
+        .setImage(`attachment://${item.image}`)
         .addFields(
           { name: '所有者', value: `\`${userName}\``, inline: true },
           { name: fieldName, value: fieldValue, inline: false },
@@ -284,7 +327,7 @@ export default {
         )
         .setColor(0x00FF00);
 
-      return await interaction.editReply({ content: null, embeds: [successEmbed], components: [] });
+      return await interaction.editReply({ content: null, embeds: [successEmbed], components: [], files: [attachment] });
     }
 
     // 4. 【消し込み処理】「タップして使用」ボタン押下時
@@ -430,7 +473,8 @@ export default {
         await interaction.editReply({
           content: '✅ **引き換えが完了しました！（オンチェーン回収完了）**',
           embeds: [usedEmbed],
-          components: [row]
+          components: [row],
+          files: []
         });
 
       } catch (error) {

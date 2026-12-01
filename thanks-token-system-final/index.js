@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import dns from 'node:dns';
 import { Client, GatewayIntentBits, Partials, MessageFlags } from 'discord.js';
 import { handleReactionAdd } from './reactionHandler.js';
 import { handleBalanceCommand } from './balanceCommand.js';
@@ -6,6 +7,9 @@ import { handleRegisterCommand } from './registerUserCommand.js';
 import { handleUnregisterCommand } from './unregisterUserCommand.js';
 import shopCmd from './shop_command.js';
 import myTicketsCmd from './mytickets_command.js';
+
+// IPv6 待機による接続タイムアウトを防止
+dns.setDefaultResultOrder('ipv4first');
 
 const client = new Client({
   intents: [
@@ -26,6 +30,20 @@ function getAllowedChannelIds() {
 
 client.once('clientReady', async () => {
   console.log(`🤖 ${client.user.tag} 起動成功！`);
+
+  const ownerId = (process.env.BOT_OWNER_DISCORD_ID || '').trim();
+  if (!ownerId) {
+    console.warn('⚠️ BOT_OWNER_DISCORD_ID が未設定のため、起動通知DMをスキップしました。');
+    return;
+  }
+
+  try {
+    const ownerUser = await client.users.fetch(ownerId);
+    await ownerUser.send('🟢 botが起動しました');
+    console.log('📩 オーナーへ起動通知DMを送信しました');
+  } catch (err) {
+    console.error('❌ 起動通知DMの送信に失敗しました:', err.message);
+  }
 });
 
 // 1. リアクション処理
@@ -61,7 +79,7 @@ client.on('interactionCreate', async (interaction) => {
 
       if (commandName === 'balance') {
         await handleBalanceCommand(interaction);
-      } else if (commandName === 'register') {
+      } else if (commandName === 'token_register') {
         await handleRegisterCommand(interaction);
       } else if (commandName === 'unregister') {
         await handleUnregisterCommand(interaction);
@@ -70,10 +88,10 @@ client.on('interactionCreate', async (interaction) => {
       } else if (commandName === 'mytickets') {
         await myTicketsCmd.execute(interaction);
       }
-    } 
+    }
     // 2. ボタン処理
     else if (interaction.isButton()) {
-      if (interaction.customId.startsWith('shop_')) {
+      if (interaction.customId.startsWith('shop_') || interaction.customId.startsWith('disabled_')) {
         await shopCmd.handleButton(interaction);
       } else if (interaction.customId.startsWith('myticket_')) {
         await myTicketsCmd.handleButton(interaction);
@@ -89,6 +107,12 @@ client.on('interactionCreate', async (interaction) => {
     }
   } catch (error) {
     console.error('Interaction 処理エラー:', error);
+    if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+      await interaction.reply({
+        content: '❌ 処理中にエラーが発生しました。',
+        flags: MessageFlags.Ephemeral
+      }).catch(() => {});
+    }
   }
 });
 
