@@ -1,4 +1,4 @@
-// 組織からユーザに一括配布用
+// 組織からユーザに一括配布用（テスト用：指定時刻に実行）
 import 'dotenv/config';
 import PocketBase from 'pocketbase';
 import { PrivateKey } from 'symbol-sdk';
@@ -11,7 +11,11 @@ const PRIVATE_KEY = process.env.SYMBOL_PRIVATE_KEY;
 const POCKETBASE_URL = process.env.POCKETBASE_URL;
 const NODE_URL = process.env.SYMBOL_NODE;
 
-// 配布量（数値）
+// テスト用：具体的な時刻で指定（日本時間 2026-12-02 17:22:00）
+// 変更したい場合は 'YYYY-MM-DDTHH:mm:ss+09:00' の時刻部分を書き換えてください
+const SCHEDULED_AT = new Date('2026-12-02T17:22:00+09:00');
+
+// 配布量（テスト時は必要に応じて 1 などに変更してください）
 const DISTRIBUTE_AMOUNT = 500;
 
 // .env からモザイクID（文字列）を取得し、16進数 BigInt に変換
@@ -20,7 +24,28 @@ const mosaicId = BigInt(`0x${mosaicIdHex.replace(/^0x/i, '')}`);
 
 const pb = new PocketBase(POCKETBASE_URL);
 
+// 指定日時まで待機する関数
+async function waitUntilScheduledTime(targetDate) {
+  while (true) {
+    const remainingMs = targetDate.getTime() - Date.now();
+    if (remainingMs <= 0) {
+      break;
+    }
+
+    const remainingSec = Math.ceil(remainingMs / 1000);
+    const formattedTarget = targetDate.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
+    console.log(`⏳ 配布予定時刻（${formattedTarget}）まで待機中... 残り約 ${remainingSec} 秒`);
+
+    // テスト中は15秒ごとに残り時間を表示
+    const sleepMs = Math.min(remainingMs, 15_000);
+    await new Promise((resolve) => setTimeout(resolve, sleepMs));
+  }
+}
+
 async function main() {
+  // 指定時刻まで待機
+  await waitUntilScheduledTime(SCHEDULED_AT);
+
   const facade = new SymbolFacade('testnet');
 
   // 送信元アカウントの準備
@@ -31,12 +56,13 @@ async function main() {
   console.log('--- [処理開始] ---');
   console.log('送信元アドレス:', orgAddress.toString());
   console.log('対象モザイクID:', `0x${mosaicId.toString(16).toUpperCase()}`);
+  console.log('配布量:', DISTRIBUTE_AMOUNT);
 
- // --------------------------------------------------
+  // --------------------------------------------------
   // 2. PocketBase からユーザーアドレスを取得
   // --------------------------------------------------
   console.log('\nPocketBase からユーザー一覧を取得中...');
-  
+
   const records = await pb.collection('discord_users').getFullList();
 
   console.log(`データ総数: ${records.length}件`);
@@ -62,9 +88,9 @@ async function main() {
   console.log(`\n✅ 送信対象者: 計 ${validRecords.length} 名`);
   console.log('--------------------------------------------------');
   validRecords.forEach((record, index) => {
-    const address = (record.symbolAddress).trim();
+    const address = record.symbolAddress.trim();
     const username = record.username;
-    
+
     console.log(`[${index + 1}] 名前/Discord: ${username}`);
     console.log(`    アドレス: ${address}`);
     console.log(`    PB Record ID: ${record.id}`);
@@ -75,8 +101,7 @@ async function main() {
   // 3. インナートランザクションの動的生成
   // --------------------------------------------------
   const innerTransactions = validRecords.map((record) => {
-    // 404/形式エラー防止のためハイフンを除去
-    const addressStr = (record.symbolAddress).replace(/-/g, '').trim();
+    const addressStr = record.symbolAddress.trim();
     const recipientAddress = new Address(addressStr);
 
     return facade.transactionFactory.createEmbedded({
@@ -130,57 +155,28 @@ async function main() {
   const result = await response.json();
   console.log('Announce Result:', result);
 
-  const isAccepted = response.ok || (result.message && result.message.includes('packet 9'));
-
   // --------------------------------------------------
-  // 6. オンチェーンでの承認（Confirmed）を確認後、PocketBase の残高データ更新
+  // 6. PocketBase の残高データ更新
   // --------------------------------------------------
-  if (isAccepted) {
-    console.log('\n⏳ ブロックチェーン上での承認（Confirmed）を待機中...');
-    let isConfirmed = false;
+  if (response.ok || result.message === 'packet 9-accepted') {
+    console.log('\n🔄 PocketBase の残高データを更新中...');
 
-    // 5秒ごとに最大12回（計60秒）ステータスを確認
-    for (let i = 0; i < 12; i++) {
-      await new Promise(resolve => setTimeout(resolve, 5000));
-
+    for (const record of validRecords) {
       try {
-        const statusRes = await fetch(`${NODE_URL}/transactionStatus/${txHash}`);
-        if (statusRes.ok) {
-          const statusData = await statusRes.json();
-          console.log(`  └ ステータス確認 [${i + 1}/12]:`, statusData.group);
+        // 現在の残高に加算したい場合 (give_balance が空の場合は 0 とみなす)
+        const currentBalance = record.give_balance || 0;
+        const newBalance = currentBalance + DISTRIBUTE_AMOUNT;
 
-          if (statusData.group === 'confirmed') {
-            isConfirmed = true;
-            break;
-          } else if (statusData.group === 'failed') {
-            console.error(`❌ トランザクションが拒否されました。理由: ${statusData.code}`);
-            break;
-          }
-        }
-      } catch (e) {}
-    }
+        await pb.collection('discord_users').update(record.id, {
+          give_balance: newBalance
+        });
 
-    if (isConfirmed) {
-      console.log('\n✅ オンチェーンで承認を確認しました！PocketBase の残高データを更新中...');
-
-      for (const record of validRecords) {
-        try {
-          const currentBalance = record.give_balance || 0;
-          const newBalance = currentBalance + DISTRIBUTE_AMOUNT;
-
-          await pb.collection('discord_users').update(record.id, {
-            give_balance: newBalance
-          });
-
-          console.log(`  └ 📝 更新完了: ${record.username || record.id} (新残高: ${newBalance})`);
-        } catch (dbErr) {
-          console.error(`  └ ⚠️ PB更新失敗 (${record.id}):`, dbErr.message);
-        }
+        console.log(`  └ 📝 更新完了: ${record.username || record.id} (新残高: ${newBalance})`);
+      } catch (dbErr) {
+        console.error(`  └ ⚠️ PB更新失敗 (${record.id}):`, dbErr.message);
       }
-      console.log('\n✨ 全ての処理が完了しました！');
-    } else {
-      console.error('\n❌ オンチェーン上で承認されなかったため、PocketBase の残高更新をキャンセルしました。');
     }
+    console.log('\n✨ 全ての処理が完了しました！');
   } else {
     console.error('\n❌ ノードへの送信に失敗したため、PocketBase の残高更新をスキップしました。');
   }
