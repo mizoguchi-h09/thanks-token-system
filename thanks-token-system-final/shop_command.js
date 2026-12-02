@@ -42,59 +42,68 @@ async function ensureAdminAuth() {
 
 const ITEMS = [
   {
-    id: 'item_cola_150',
+    id: 'item_kitkat',
+    name: 'キットカット1個',
+    price: 20,
+    code: 'TICKET_DRINK_REAL',
+    image: 'kitkat.png',
+    description: 'キットカット1個と引き換えできるデジタルチケットです。',
+    type: 'ticket'
+  },
+{
+    id: 'item_cola',
     name: 'コカコーラ',
-    price: 150,
+    price: 120,
     code: 'TICKET_DRINK_REAL',
     image: 'cola.png',
     description: 'ドリンク1本と引き換えできるデジタルチケットです。',
     type: 'ticket'
   },
   {
-    id: 'item_water_100',
+    id: 'item_water',
     name: '水',
-    price: 100,
+    price: 80,
     code: 'TICKET_DRINK_REAL',
     image: 'water.jpg',
     description: 'ドリンク1本と引き換えできるデジタルチケットです。',
     type: 'ticket'
   },
   {
-    id: 'item_tea_130',
+    id: 'item_tea',
     name: 'お茶(緑茶)',
-    price: 130,
+    price: 100,
     code: 'TICKET_DRINK_REAL',
     image: 'tea.jpg',
     description: 'ドリンク1本と引き換えできるデジタルチケットです。',
     type: 'ticket'
   },
   {
-    id: 'item_jagariko_200',
+    id: 'item_jagariko',
     name: 'じゃがりこ(サラダ)',
-    price: 200,
+    price: 170,
     code: 'TICKET_DRINK_REAL',
     image: 'jagariko.png',
     description: 'じゃがりこ(サラダ)と引き換えできるデジタルチケットです。',
     type: 'ticket'
   },
   {
-    id: 'item_picola_200',
+    id: 'item_picola_',
     name: 'ピコラ(チョコ菓子)',
-    price: 180,
+    price: 150,
     code: 'TICKET_DRINK_REAL',
     image: 'picola.png',
     description: 'ピコラ(チョコ菓子)と引き換えできるデジタルチケットです。',
     type: 'ticket'
   },
   {
-    id: 'item_fettuccine_200',
+    id: 'item_fettuccine_',
     name: 'フェットチーネグミ(グレープ)',
-    price: 180,
+    price: 150,
     code: 'TICKET_DRINK_REAL',
     image: 'fettuccine.png',
     description: 'フェットチーネグミ(グレープ)と引き換えできるデジタルチケットです。',
     type: 'ticket'
-  }
+  },
 ];
 
 function createImageAttachment(fileName) {
